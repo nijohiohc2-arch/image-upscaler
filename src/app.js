@@ -18,14 +18,50 @@ window.__S = S; window.__engine = engine; // 디버그/테스트용
 /* ---------- 공통 UI ---------- */
 function msg(t, cls) { const s = $('#status'); s.textContent = t || ''; s.className = 'status' + (cls ? ' ' + cls : ''); }
 function heroErr(t) { const e = $('#heroErr'); e.textContent = t || ''; e.hidden = !t; }
+// 상태: empty(사진 없음) → ready(사진 올림, 조건 고르는 중) → working(처리 중) → done(결과)
 function setState(st) {
   document.body.dataset.state = st;
   $('#hero').hidden = st !== 'empty';
   $('#work').hidden = st === 'empty';
   $('#overlay').hidden = st !== 'working';
   $('#cmpBar').hidden = st !== 'done';
-  $('#save').disabled = st !== 'done';
+  $('#save').hidden = st !== 'done';
+  const showStart = st === 'ready' || st === 'done';
+  $('#start').hidden = !showStart;
+  $('#start').classList.toggle('ghost', st === 'done');
+  $('#start').classList.toggle('primary', st !== 'done');
+  document.querySelectorAll('#seg button, #mgrid button').forEach(b => b.disabled = st === 'working' || (b.dataset.s && !okScale(+b.dataset.s)));
+  refreshSettings();
+  if (st === 'ready') { $('#tagAfter').textContent = ''; setZoom('fit'); }
+  syncActH();
 }
+function refreshSettings() {
+  const btns = [...document.querySelectorAll('#seg button')];
+  btns.forEach(b => {
+    const k = +b.dataset.s; b.disabled = b.disabled || !okScale(k);
+    b.querySelector('.out').textContent = okScale(k) ? `${fmt(S.w * k)}×${fmt(S.h * k)}` : '너무 큼';
+    const badge = b.querySelector('.rec'); if (badge) badge.remove();
+    if (k === recScale() && okScale(k)) { const r = document.createElement('em'); r.className = 'rec'; r.textContent = '추천'; b.appendChild(r); }
+  });
+  const rec = recScale();
+  $('#scaleHint').textContent = S.src ? (S.scale === rec ? `추천 배율은 ${rec}×예요. 다른 배율도 고를 수 있어요.` : `추천 배율: ${rec}× (원본 크기에 맞춰 고른 값이에요)`) : '';
+  [...document.querySelectorAll('#mgrid button')].forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === S.method)));
+  $('#sharpF').hidden = S.method === 'ai';
+  if (S.src) $('#imgSize').textContent = `원본 ${fmt(S.w)}×${fmt(S.h)}`;
+  const dirty = S.done && resultDirty();
+  $('#startLabel').innerHTML = S.done ? (dirty ? '바뀐 조건으로 다시 시작<span class="start-sub">현재 결과는 새 결과로 바뀌어요</span>' : '다시 업스케일') : `업스케일 시작<span class="start-sub">${S.scale}× · ${METHOD_NAME[S.method]}</span>`;
+}
+function recScale() { return S.w * S.h <= 1.2e6 ? 4 : 2; }
+function settingsChanged() {
+  refreshSettings();
+  if (!S.src) return;
+  const st = document.body.dataset.state, k = S.scale;
+  if (st === 'ready') $('#info').textContent = `결과 크기 ${fmt(S.w * k)}×${fmt(S.h * k)} · 조건을 고른 뒤 아래 「업스케일 시작」을 누르세요.`;
+  else if (st === 'done') msg(resultDirty() ? '조건이 바뀌었어요. 「바뀐 조건으로 다시 시작」을 누르면 새로 만들어요.' : '');
+}
+
+function settingsKey() { return [S.scale, S.method, S.method === 'ai' ? '' : $('#sharp').value].join('|'); }
+function resultDirty() { return S.resultKey !== settingsKey(); }
 function setProg(p, title, sub, skip) {
   if (p != null) { $('#progbar').style.width = Math.round(p * 100) + '%'; $('#progbar').parentElement.setAttribute('aria-valuenow', Math.round(p * 100)); }
   if (title != null) $('#ovTitle').textContent = title;
@@ -71,14 +107,16 @@ async function loadFile(file) {
     const d = S.src.data;
     for (let i = 3; i < d.length; i += 4) if (d[i] < 255) { S.alpha = true; break; }
     S.name = (file.name || 'image').replace(/\.[^.]+$/, '').replace(/[^\w가-힣\- ]+/g, '_') || 'image';
-    S.imgId++; S.aiBase = null; S.done = false; S.blobP = null;
-    S.userScale = false;
+    S.imgId++; S.aiBase = null; S.done = false; S.blobP = null; S.userScale = false;
     autoScale();
     $('#after').width = 1; $('#after').height = 1;
     $('#cmp').value = 50; setCmp();
     if (!S.userFormat) $('#format').value = (S.alpha || w * h * S.scale * S.scale <= 12e6) ? 'png' : 'jpg';
     syncFormat();
-    run();
+    S.resultKey = null; S.runId++; // 이전에 돌던 처리가 있으면 무효화
+    setState('ready'); fit();
+    settingsChanged();
+    msg('');
   } catch (e) {
     console.error(e);
     heroErr('이 파일을 읽을 수 없어요. PNG, JPG, WebP 같은 일반 사진 파일인지 확인해 주세요.');
@@ -102,8 +140,9 @@ function aiLimit() { return IOS ? 1e6 : (engine.backend === 'wasm' ? 2e6 : 6e6);
 
 async function run() {
   if (!S.src || !S.scale) { if (S.src) msg('이미지가 너무 커서 키울 수 없어요. 더 작은 사진을 올려 주세요.', 'err'); return; }
+  S.aiAbort = null;
   const id = ++S.runId, cancelled = () => id !== S.runId || !!S.aiAbort;
-  S.aiAbort = null; S.done = false; S.blobP = null; S.blobKey = '';
+  S.done = false; S.blobP = null; S.blobKey = '';
   document.body.classList.remove('has-result');
   setState('working'); fit(); msg('');
   $('#info').textContent = `${fmt(S.w)}×${fmt(S.h)} → ${fmt(S.w * S.scale)}×${fmt(S.h * S.scale)} 만드는 중…`; $('#saveLabel').textContent = '다운로드';
@@ -123,7 +162,7 @@ async function run() {
         if (W * H > aiLimit()) { eff = 'lanczos'; note = `이 기기에서는 AI가 ${(aiLimit() / 1e6).toFixed(0)}MP까지라 빠른 방식으로 키웠어요. (현재 ${(W * H / 1e6).toFixed(1)}MP)`; }
       } catch (e) {
         console.warn(e); if (id !== S.runId) return;
-        eff = 'lanczos'; note = 'AI 엔진을 불러오지 못해 빠른 방식(Lanczos)으로 키웠어요. 고급 설정에서 다시 시도할 수 있어요.';
+        eff = 'lanczos'; note = 'AI 엔진을 불러오지 못해 빠른 방식(Lanczos)으로 키웠어요. 확대 방식에서 AI를 다시 고르고 시작할 수 있어요.';
       }
     }
     if (eff === 'ai') {
@@ -134,7 +173,6 @@ async function run() {
           const base = await upscale4x(S.src.data, W, H, (p, eta) => {
             if (id !== S.runId) return;
             setProg(p, null, `${Math.round(p * 100)}%` + (eta != null ? ` · 약 ${secs(eta)} 남음` : '') + (gpu ? ' · GPU' : ' · CPU'), true);
-            if (eta != null && eta * (window.__etaMul || 1) > SLOW_SEC && !S.userMethod && p < .5) S.aiAbort = 'slow';
           }, cancelled);
           if (id !== S.runId) return;
           const cv = document.createElement('canvas'); cv.width = W * 4; cv.height = H * 4;
@@ -165,15 +203,12 @@ async function run() {
         }
       } catch (e) {
         if (id !== S.runId) return;
-        if (S.aiAbort) {
-          note = S.aiAbort === 'slow' ? '이 기기에서는 AI가 오래 걸려 빠른 방식으로 키웠어요. 고급 설정에서 AI를 직접 고를 수도 있어요.' : '';
-          eff = 'lanczos';
-        } else { console.error(e); eff = 'lanczos'; note = 'AI 처리 중 문제가 생겨 빠른 방식(Lanczos)으로 키웠어요.'; }
+        if (S.aiAbort) { S.aiAbort = null; note = 'AI를 건너뛰고 빠른 방식으로 키웠어요.'; eff = 'lanczos'; }
+        else { console.error(e); eff = 'lanczos'; note = 'AI 처리 중 문제가 생겨 빠른 방식(Lanczos)으로 키웠어요.'; }
       }
     }
     if (eff !== 'ai') {
       const m = S.method === 'ai' ? 'lanczos' : S.method;
-      S.aiAbort = null;
       setProg(0, '키우는 중…', '', false);
       const cl = () => id !== S.runId;
       const out = await resample(S.src.data, W, H, oW, oH, m, S.alpha, p => { if (id === S.runId) setProg(p * .85); }, cl);
@@ -185,12 +220,13 @@ async function run() {
   } catch (e) {
     if (id !== S.runId) return;
     console.error(e);
-    setState('done'); $('#save').disabled = true;
+    S.done = false; setState('ready');
     msg('메모리가 부족해 만들지 못했어요. 배율을 낮추거나 더 작은 사진으로 시도해 보세요.', 'err');
     $('#after').width = 1; $('#after').height = 1; return;
   }
   if (id !== S.runId) return;
   S.effMethod = eff; S.ms = performance.now() - t0; S.done = true;
+  S.resultKey = settingsKey();
   setState('done'); fit();
   $('#tagAfter').textContent = `결과 · ${k}×`;
   $('#info').textContent = `${fmt(W)}×${fmt(H)} → ${fmt(oW)}×${fmt(oH)} (${(oW * oH / 1e6).toFixed(1)}MP) · ${METHOD_NAME[eff]}${eff === 'ai' ? (engine.backend === 'webgpu' ? ' · GPU' : ' · CPU') : ''} · ${(S.ms / 1000).toFixed(1)}초`;
@@ -242,8 +278,9 @@ async function share() {
 function fit() {
   if (!S.src) return;
   const vp = $('#viewport'), stage = $('#stage'), aspect = S.w / S.h;
-  const wpx = (S.zoom === 'one' && S.done) ? S.w * S.scale / (window.devicePixelRatio || 1)
-    : Math.max(160, Math.min(vp.clientWidth, window.innerHeight * .6 * aspect));
+  let wpx = (S.zoom === 'one' && S.done) ? S.w * S.scale / (window.devicePixelRatio || 1)
+    : Math.max(160, Math.min(vp.clientWidth, window.innerHeight * .52 * aspect));
+  if (window.innerWidth >= 1000) wpx = Math.min(wpx, window.innerHeight * .74 * aspect);
   stage.style.width = wpx + 'px';
 }
 function setCmp() { $('#stage').style.setProperty('--pct', $('#cmp').value + '%'); }
@@ -264,6 +301,7 @@ const pickFile = () => $('#file2').click();
 $('#file').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
 $('#file2').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
 $('#change').addEventListener('click', pickFile);
+$('#change2').addEventListener('click', pickFile);
 $('#pasteBtn').addEventListener('click', async e => {
   e.preventDefault(); e.stopPropagation(); heroErr('');
   try {
@@ -278,19 +316,21 @@ $('#share').addEventListener('click', share);
 $('#skipAi').addEventListener('click', () => { S.aiAbort = 'user'; });
 $('#seg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled || !S.src) return;
-  S.scale = +b.dataset.s; S.userScale = true; refreshScale(); run();
+  S.scale = +b.dataset.s; S.userScale = true; refreshScale(); settingsChanged();
 });
 $('#cmp').addEventListener('input', setCmp);
 $('#stage').addEventListener('pointerdown', dragCompare);
 $('#zFit').addEventListener('click', () => setZoom('fit'));
 $('#zOne').addEventListener('click', () => setZoom('one'));
-let sharpT; $('#sharp').addEventListener('input', e => { $('#sharpv').textContent = e.target.value; clearTimeout(sharpT); sharpT = setTimeout(() => S.src && S.method !== 'ai' && run(), 400); });
+$('#sharp').addEventListener('input', e => { $('#sharpv').textContent = e.target.value; settingsChanged(); });
+$('#mgrid').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || document.body.dataset.state === 'working') return;
+  S.method = b.dataset.m; S.userMethod = true; settingsChanged();
+});
+$('#start').addEventListener('click', () => run());
 $('#quality').addEventListener('input', e => { $('#qualv').textContent = e.target.value; clearTimeout(S.qT); S.qT = setTimeout(() => S.done && prepBlob(), 300); });
 $('#format').addEventListener('change', () => { S.userFormat = true; syncFormat(); if (S.done) prepBlob(); });
-$('#method').addEventListener('change', e => {
-  S.method = e.target.value; S.userMethod = true; $('#sharpF').hidden = S.method === 'ai'; $('#engineNote').hidden = S.method !== 'ai'; if (S.src) run();
-});
-$('#sharpF').hidden = true;
+
 
 const dz = document.body;
 ['dragenter', 'dragover'].forEach(n => dz.addEventListener(n, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
@@ -303,3 +343,7 @@ window.addEventListener('paste', e => {
 window.addEventListener('resize', fit);
 if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }) && /Mobi|Android|iP(hone|ad)/.test(navigator.userAgent)) $('#share').hidden = false;
 setState('empty');
+
+/* 모바일: 하단 고정 버튼 높이만큼 아래 여백 */
+function syncActH() { const a = $('#actions'); document.documentElement.style.setProperty("--actH", (a.offsetHeight - 2) + "px"); }
+new ResizeObserver(syncActH).observe($('#actions')); syncActH();

@@ -75,53 +75,55 @@
         </div>
       </div>
 
-      <div class="panel">
-        <p class="info" id="info"></p>
-        <div class="scale-row">
+      <div class="panel" id="settings">
+        <div class="step-head"><span class="step-no" aria-hidden="true">⚙</span><h2>조건 선택</h2><span class="step-hint" id="imgSize"></span></div>
+        <div class="field">
           <span class="lab" id="lScale">배율</span>
-          <div class="seg" id="seg" role="group" aria-labelledby="lScale">
-            <button data-s="2" aria-pressed="false">2×</button>
-            <button data-s="3" aria-pressed="false">3×</button>
-            <button data-s="4" aria-pressed="false">4×</button>
+          <div class="seg big" id="seg" role="group" aria-labelledby="lScale">
+            <button data-s="2" aria-pressed="false"><b>2×</b><small class="out"></small></button>
+            <button data-s="3" aria-pressed="false"><b>3×</b><small class="out"></small></button>
+            <button data-s="4" aria-pressed="false"><b>4×</b><small class="out"></small></button>
+          </div>
+          <p class="hint" id="scaleHint"></p>
+        </div>
+        <div class="field">
+          <span class="lab" id="lMethod">확대 방식</span>
+          <div class="mgrid" id="mgrid" role="radiogroup" aria-labelledby="lMethod">
+            <button type="button" role="radio" data-m="ai" aria-checked="true"><b>✨ AI 업스케일</b><small>가장 선명 · 추천</small></button>
+            <button type="button" role="radio" data-m="lanczos" aria-checked="false"><b>Lanczos</b><small>빠르고 선명</small></button>
+            <button type="button" role="radio" data-m="bicubic" aria-checked="false"><b>바이큐빅</b><small>부드럽고 안정적</small></button>
+            <button type="button" role="radio" data-m="bilinear" aria-checked="false"><b>쌍선형</b><small>가장 빠름</small></button>
           </div>
         </div>
-        <p class="status" id="status" role="status" aria-live="polite"></p>
-
-        <details class="adv" id="adv">
-          <summary>고급 설정</summary>
-          <div class="adv-body">
-            <div class="field">
-              <label class="lab" for="method">확대 방식</label>
-              <select id="method">
-                <option value="ai">AI 고화질 (추천) · 디테일을 새로 복원</option>
-                <option value="lanczos">Lanczos · 빠르고 선명한 보간</option>
-                <option value="bicubic">바이큐빅 · 부드럽고 안정적</option>
-                <option value="bilinear">쌍선형 · 가장 빠름</option>
-              </select>
-            </div>
-            <div class="field" id="sharpF">
-              <label class="lab" for="sharp">선명도 <output id="sharpv">40</output></label>
-              <input type="range" id="sharp" min="0" max="100" value="40">
-            </div>
-            <div class="field">
-              <label class="lab" for="format">저장 형식</label>
-              <select id="format">
-                <option value="png">PNG · 무손실</option>
-                <option value="jpg">JPG · 용량 작음</option>
-                <option value="webp">WebP · 용량 작고 고화질</option>
-              </select>
-            </div>
-            <div class="field" id="qf" hidden>
-              <label class="lab" for="quality">품질 <output id="qualv">92</output></label>
-              <input type="range" id="quality" min="50" max="100" value="92">
-            </div>
-            <p class="note" id="engineNote">AI는 내 기기에서 직접 계산해요. 처음 한 번 모델(약 5MB)을 내려받습니다.</p>
+        <div class="adv-inline">
+          <div class="field" id="sharpF" hidden>
+            <label class="lab" for="sharp">선명도 <output id="sharpv">40</output></label>
+            <input type="range" id="sharp" min="0" max="100" value="40">
           </div>
-        </details>
+          <div class="field">
+            <label class="lab" for="format">저장 형식</label>
+            <select id="format">
+              <option value="png">PNG · 무손실</option>
+              <option value="jpg">JPG · 용량 작음</option>
+              <option value="webp">WebP · 용량 작고 고화질</option>
+            </select>
+          </div>
+          <div class="field" id="qf" hidden>
+            <label class="lab" for="quality">품질 <output id="qualv">92</output></label>
+            <input type="range" id="quality" min="50" max="100" value="92">
+          </div>
+        </div>
+        <p class="info" id="info"></p>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <button type="button" class="change-link" id="change2">다른 사진 올리기</button>
       </div>
 
       <div class="actions" id="actions">
-        <button class="btn primary xl" id="save" disabled>
+        <button class="btn primary xl" id="start">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z" fill="currentColor" stroke="none"/></svg>
+          <span id="startLabel">업스케일 시작</span>
+        </button>
+        <button class="btn primary xl" id="save" hidden>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>
           <span id="saveLabel">다운로드</span>
         </button>
