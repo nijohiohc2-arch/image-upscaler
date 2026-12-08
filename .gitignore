@@ -1,0 +1,6 @@
+test/*.png
+test/out_*
+test/w/
+test/*.txt
+node_modules
+.netlify

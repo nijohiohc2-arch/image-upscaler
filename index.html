@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>한눈 업스케일러 · 사진을 선명하게 2~4배로</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="사진을 올리면 AI가 알아서 2~4배 선명하게 키워 줘요. 브라우저 안에서만 처리되어 사진이 서버로 전송되지 않고, 무료예요.">
+<meta name="theme-color" content="#5b5bf0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="empty">
+<div class="app">
+  <header class="top">
+    <a class="brand" href="./" aria-label="한눈 업스케일러">
+      <img src="icon.svg" width="28" height="28" alt="">
+      <span>한눈 업스케일러</span>
+    </a>
+    <button class="icon-btn" id="theme" aria-label="화면 모드 바꾸기" title="화면 모드">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <!-- 1단계: 사진 올리기 -->
+    <section class="hero" id="hero">
+      <h1>사진을 올리면<br><em>AI가 알아서</em> 선명하게 키워요</h1>
+      <p class="lead">흐릿한 사진도 2~4배로. 설정 없이 한 번에 끝나요.</p>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" hidden>
+        <svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="9" width="36" height="30" rx="5"/><circle cx="17" cy="20" r="3.2"/><path d="M6 33l10-9 9 8 6-5 11 9"/></svg>
+        <strong class="drop-title"><span class="only-fine">여기에 사진을 끌어다 놓거나</span><span class="only-touch">아래 버튼으로 사진을 고르세요</span></strong>
+        <span class="drop-sub">PNG · JPG · WebP · GIF 등 대부분의 사진</span>
+        <span class="drop-actions">
+          <span class="btn primary lg" id="pick" role="button" tabindex="0">사진 선택</span>
+          <button type="button" class="btn lg" id="pasteBtn">붙여넣기</button>
+        </span>
+        <span class="drop-sub only-fine">Ctrl + V 로 붙여넣어도 돼요</span>
+      </label>
+      <ul class="chips">
+        <li>🔒 사진이 서버로 가지 않아요</li>
+        <li>✨ AI 업스케일(Real-ESRGAN)</li>
+        <li>🆓 무료 · 가입 없음</li>
+      </ul>
+      <p class="status err" id="heroErr" role="alert" hidden></p>
+    </section>
+
+    <!-- 2~3단계: 결과 -->
+    <section class="work" id="work" hidden>
+      <div class="stagebox">
+        <div class="viewport" id="viewport">
+          <div class="stage" id="stage">
+            <canvas id="before"></canvas>
+            <canvas id="after"></canvas>
+            <div class="divider" id="divider"><span class="grip" aria-hidden="true">⇆</span></div>
+            <span class="tag l">원본</span><span class="tag r" id="tagAfter">결과</span>
+          </div>
+          <div class="overlay" id="overlay" hidden>
+            <div class="ov-card">
+              <div class="spinner" aria-hidden="true"></div>
+              <p class="ov-title" id="ovTitle">준비 중…</p>
+              <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i id="progbar"></i></div>
+              <p class="ov-sub" id="ovSub"></p>
+              <button class="btn sm" id="skipAi" hidden>AI 건너뛰고 빠른 방식으로 보기</button>
+            </div>
+          </div>
+        </div>
+        <div class="bar" id="cmpBar">
+          <input type="range" id="cmp" min="0" max="100" value="50" aria-label="원본과 결과 비교 위치">
+          <div class="zoom">
+            <button class="btn sm" id="zFit" aria-pressed="true">화면에 맞춤</button>
+            <button class="btn sm" id="zOne" aria-pressed="false">실제 픽셀</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <p class="info" id="info"></p>
+        <div class="scale-row">
+          <span class="lab" id="lScale">배율</span>
+          <div class="seg" id="seg" role="group" aria-labelledby="lScale">
+            <button data-s="2" aria-pressed="false">2×</button>
+            <button data-s="3" aria-pressed="false">3×</button>
+            <button data-s="4" aria-pressed="false">4×</button>
+          </div>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+
+        <details class="adv" id="adv">
+          <summary>고급 설정</summary>
+          <div class="adv-body">
+            <div class="field">
+              <label class="lab" for="method">확대 방식</label>
+              <select id="method">
+                <option value="ai">AI 고화질 (추천) · 디테일을 새로 복원</option>
+                <option value="lanczos">Lanczos · 빠르고 선명한 보간</option>
+                <option value="bicubic">바이큐빅 · 부드럽고 안정적</option>
+                <option value="bilinear">쌍선형 · 가장 빠름</option>
+              </select>
+            </div>
+            <div class="field" id="sharpF">
+              <label class="lab" for="sharp">선명도 <output id="sharpv">40</output></label>
+              <input type="range" id="sharp" min="0" max="100" value="40">
+            </div>
+            <div class="field">
+              <label class="lab" for="format">저장 형식</label>
+              <select id="format">
+                <option value="png">PNG · 무손실</option>
+                <option value="jpg">JPG · 용량 작음</option>
+                <option value="webp">WebP · 용량 작고 고화질</option>
+              </select>
+            </div>
+            <div class="field" id="qf" hidden>
+              <label class="lab" for="quality">품질 <output id="qualv">92</output></label>
+              <input type="range" id="quality" min="50" max="100" value="92">
+            </div>
+            <p class="note" id="engineNote">AI는 내 기기에서 직접 계산해요. 처음 한 번 모델(약 5MB)을 내려받습니다.</p>
+          </div>
+        </details>
+      </div>
+
+      <div class="actions" id="actions">
+        <button class="btn primary xl" id="save" disabled>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>
+          <span id="saveLabel">다운로드</span>
+        </button>
+        <button class="btn xl ghost" id="share" hidden>공유</button>
+        <button class="btn xl ghost" id="change">다른 사진</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>사진은 이 브라우저 안에서만 처리돼요. 업로드·저장·추적이 없어요.</p>
+    <p>AI 모델: <a href="https://github.com/xinntao/Real-ESRGAN" target="_blank" rel="noopener">Real-ESRGAN general-x4v3</a> (BSD-3) · 실행: ONNX Runtime Web</p>
+  </footer>
+</div>
+<input type="file" id="file2" accept="image/*" hidden>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
